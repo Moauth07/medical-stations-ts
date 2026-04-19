@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    function hasCapability(cap) {
+      return cap in getUserData().capabilities;
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && request.auth.uid == userId; // Or admin
+    }
+
+    // Events collection
+    match /events/{eventId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && hasCapability('manage_events');
+      allow update: if isAuthenticated() && (hasCapability('manage_events') || hasCapability('monitor_event')); // Simplify for now
+      
+      // Beneficiaries subcollection
+      match /beneficiaries/{beneficiaryId} {
+        allow read: if isAuthenticated();
+        // Allow creation (Registration)
+        allow create: if isAuthenticated(); 
+        // Allow updates (Stages) - In real world, check allowedStages vs stage being updated
+        allow update: if isAuthenticated();
+      }
+      
+      // Counters
+      match /counters/{counterId} {
+        allow read: if isAuthenticated();
+        allow write: if isAuthenticated(); 
+      }
+    }
+  }
+}
